@@ -1,0 +1,15 @@
+[Unit]
+Description=Temperature/PM2.5 Monitor API
+After=network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/temp-monitor/backend
+Environment="PYTHONPATH=/opt/temp-monitor"
+ExecStart=/usr/bin/python3 /opt/temp-monitor/backend/app.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

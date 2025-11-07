@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pi Zero Temperature Monitor</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .current-temp {
+            text-align: center;
+            font-size: 48px;
+            color: #2196F3;
+            margin: 20px 0;
+        }
+        .status {
+            text-align: center;
+            color: #666;
+            margin-bottom: 20px;
+        }
+        #chart-container {
+            position: relative;
+            height: 400px;
+            margin-top: 20px;
+        }
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+        .stat-card {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 5px;
+            text-align: center;
+        }
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #2196F3;
+        }
+        .stat-label {
+            color: #666;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌡️ Raspberry Pi Zero Temperature Monitor</h1>
+        
+        <div class="current-temp" id="currentTemp">--°C</div>
+        <div class="status" id="status">Connecting...</div>
+        
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-value" id="minTemp">--</div>
+                <div class="stat-label">Min Temp</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="maxTemp">--</div>
+                <div class="stat-label">Max Temp</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="avgTemp">--</div>
+                <div class="stat-label">Avg Temp</div>
+            </div>
+        </div>
+        
+        <div id="chart-container">
+            <canvas id="tempChart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        const UPDATE_INTERVAL = 2000;
+        const MAX_DATA_POINTS = 60;
+        
+        let temperatures = [];
+        
+        const ctx = document.getElementById('tempChart').getContext('2d');
+        const chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'CPU Temperature (°C)',
+                    data: [],
+                    borderColor: '#2196F3',
+                    backgroundColor: 'rgba(33, 150, 243, 0.1)',
+                    tension: 0.4,
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: false,
+                        title: {
+                            display: true,
+                            text: 'Temperature (°C)'
+                        }
+                    },
+                    x: {
+                        title: {
+                            display: true,
+                            text: 'Time'
+                        }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        display: true
+                    }
+                }
+            }
+        });
+
+        async function fetchTemperature() {
+            try {
+                const response = await fetch('/api/temp');
+                const data = await response.json();
+                
+                if (data.temperature !== undefined) {
+                    updateChart(data.temperature, data.timestamp);
+                    updateDisplay(data.temperature);
+                    updateStats(data.temperature);
+                    document.getElementById('status').textContent = 
+                        'Connected - Last update: ' + new Date().toLocaleTimeString();
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('status').textContent = 'Connection error';
+            }
+        }
+
+        function updateChart(temperature, timestamp) {
+            const time = new Date(timestamp).toLocaleTimeString();
+            
+            chart.data.labels.push(time);
+            chart.data.datasets[0].data.push(temperature);
+            
+            if (chart.data.labels.length > MAX_DATA_POINTS) {
+                chart.data.labels.shift();
+                chart.data.datasets[0].data.shift();
+            }
+            
+            chart.update('none');
+        }
+
+        function updateDisplay(temperature) {
+            document.getElementById('currentTemp').textContent = 
+                temperature.toFixed(1) + '°C';
+        }
+
+        function updateStats(temperature) {
+            temperatures.push(temperature);
+            
+            if (temperatures.length > MAX_DATA_POINTS) {
+                temperatures.shift();
+            }
+            
+            const min = Math.min(...temperatures).toFixed(1);
+            const max = Math.max(...temperatures).toFixed(1);
+            const avg = (temperatures.reduce((a, b) => a + b, 0) / temperatures.length).toFixed(1);
+            
+            document.getElementById('minTemp').textContent = min + '°C';
+            document.getElementById('maxTemp').textContent = max + '°C';
+            document.getElementById('avgTemp').textContent = avg + '°C';
+        }
+
+        fetchTemperature();
+        setInterval(fetchTemperature, UPDATE_INTERVAL);
+    </script>
+</body>
+</html>
